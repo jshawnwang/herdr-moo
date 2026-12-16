@@ -19,6 +19,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { randomUUID } from "node:crypto";
 import { normalizePath } from "./moo.js";
 
 const ROLES = new Set(["human", "agent", "bot"]);
@@ -113,7 +114,8 @@ export function openStore(dir) {
     // endpoint binding (endpoint: pane id) that can change on
     // reconnect. Agent identity may carry owner (the human) +
     // session account + role — exact model still open, see design.md.
-    join(id, { space = "default", role = "agent", label = id, owner = null, session = null, endpoint = null } = {}) {
+    join(id, { space = "default", role = "agent", label = id, owner = null, session = null,
+      sessionId = null, endpoint = null, context = null } = {}) {
       if (!id) throw new TypeError("join needs an id");
       if (!ROLES.has(role)) throw new TypeError(`role must be human|agent|bot, got ${role}`);
       return withLock(() => {
@@ -121,7 +123,15 @@ export function openStore(dir) {
         const prev = state.members[id];
         const spaces = [...new Set([...(prev?.spaces ?? []), space])];
         const m = {
-          id, space, spaces, role, label, owner, session, endpoint,
+          // Identity: owner(human) + session(account) + sessionId.
+          // sessionId distinguishes same-role sessions; inbox/cursor
+          // and resume key on it. Client-generated UUID if the
+          // harness provides none; stable across rejoin if supplied.
+          // Context (cwd/worktree/repo/branch) is NOT identity:
+          // mutable presence metadata, may be omitted/redacted.
+          id, space, spaces, role, label, owner, session,
+          sessionId: sessionId ?? prev?.sessionId ?? randomUUID(),
+          endpoint, context: context ?? prev?.context ?? null,
           machine: os.hostname(),
           joinedAt: prev?.joinedAt ?? new Date().toISOString(),
           lastSeen: new Date().toISOString(),
