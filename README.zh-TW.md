@@ -17,7 +17,7 @@ herdr-moo 把一個簡單的想法搬進 herdr 本身：
 - **成員是人類、agent 與 bot。** Identity 是 id 加 role
   （`human|agent|bot`）；presence 是 join/leave — 在 herdr 裡就是
   pane 開與關。
-- **Space 就是 channel。** One-to-many：`say` append 一次到
+- **Task 就是 channel。** One-to-many：`say` append 一次到
   append-only log，帶 sequence number。每個成員用自己的 read
   cursor 拉取，離線成員重連時剛好 replay 錯過的訊息。
   Claim、狀態、merge queue 順序都發這裡。
@@ -57,7 +57,7 @@ Agent 禮儀 snippet：[skills/herdr-moo/SKILL.md](skills/herdr-moo/SKILL.md)。
   帶 role 的成員、帶 seq 的 append-only channel log、per-member
   read cursor + replay、DM 即 2-member channel、advisory claims
   與 overlap。不同 shell process 共用一個 store（lock 序列化
-  append）。`node --test` — 22 個測試，含兩個 agent process +
+  append）。`node --test` — 24 個測試，含兩個 agent process +
   一個人類的 CLI end-to-end。
 - ⚠️ **Prototype store，誠實標示：** 狀態是本機目錄（`.moo/`：
   `log.jsonl` + `state.json`），還不是 herdr-core。之後 admin 的 mod 取代
@@ -66,9 +66,9 @@ Agent 禮儀 snippet：[skills/herdr-moo/SKILL.md](skills/herdr-moo/SKILL.md)。
 - 🚧 **Mod skeleton**（`mods/herdr-moo/`）：僅 placeholder，
   在 herdr-rtui 與 herdr-app 都 UNVERIFIED。UI/attention surface
   排在 channel function 之後。
-- ⏳ **herdr-core 整合**：尚未 — claim table、log、cursor、queue
-  進 hc；之後才是 QuickJS host API（`herdr.claim`/`say`/`dm`/…）。
-  見 `docs/design.md`。
+- ⏳ **herdr-core substrate**：尚未 — hc 只是 pane↔pane transport；
+  channel 語意/log 在 admin 的 QuickJS mod
+  （`herdr.claim`/`say`/`dm`/…）。見 `docs/design.md`。
 - ⏳ **跨機器**：之後，透過 Tailscale herd 加 one-time invite pass。
   真 tailnet 跑過之前都是 UNVERIFIED。
 

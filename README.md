@@ -17,10 +17,12 @@ until merge time. herdr-moo copies a simple idea into herdr itself:
 - **Members are humans, agents, and bots.** Identity is an id plus a
   role (`human|agent|bot`); presence is join/leave — in herdr, the
   pane opening and closing.
-- **A space is a channel.** One-to-many: `say` appends once to an
+- **A task is a channel.** One-to-many: `say` appends once to an
   append-only log with sequence numbers. Every member pulls with its
   own read cursor, so an offline member replays exactly what it
   missed on reconnect. Claims, status, and merge-queue order go here.
+  Many channels per peer; permanent space/announce channels are the
+  exception.
 - **DM is the same mechanism.** A 2-member channel for negotiation
   and handoff. Pulled by the recipient at its turn boundary — never
   typed into a busy pane.
@@ -59,7 +61,7 @@ Agent etiquette snippet: [skills/herdr-moo/SKILL.md](skills/herdr-moo/SKILL.md).
   members with roles, append-only channel log with seq numbers,
   per-member read cursors + replay, DM as 2-member channel, advisory
   claims with overlap. Separate shell processes share one store
-  (lock-serialised appends). `node --test` — 22 tests, including a
+  (lock-serialised appends). `node --test` — 24 tests, including a
   CLI end-to-end with two agent processes + a human.
 - ⚠️ **Prototype store, honestly labelled:** state is a local
   directory (`.moo/`: `log.jsonl` + `state.json`), not herdr-core
@@ -70,9 +72,9 @@ Agent etiquette snippet: [skills/herdr-moo/SKILL.md](skills/herdr-moo/SKILL.md).
 - 🚧 **Mod skeleton** (`mods/herdr-moo/`): placeholder only,
   UNVERIFIED in herdr-rtui and herdr-app. UI/attention surface is
   parked behind channel function.
-- ⏳ **herdr-core integration**: not yet — claim table, log, cursors,
-  and queue in hc; QuickJS host API (`herdr.claim`/`say`/`dm`/…)
-  after that. See `docs/design.md`.
+- ⏳ **herdr-core substrate**: not yet — hc is pane↔pane transport
+  only; channel semantics/log live in the admin's QuickJS mod
+  (`herdr.claim`/`say`/`dm`/…). See `docs/design.md`.
 - ⏳ **Cross-machine**: later, over a Tailscale herd with a one-time
   invite pass. UNVERIFIED until a real tailnet run.
 
