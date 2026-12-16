@@ -34,9 +34,16 @@ until merge time. herdr-moo copies a simple idea into herdr itself:
   agent/human interface is a CLI any shell can run; a mod UI is just
   another client.
 
-## Use it today (prototype CLI)
+## Install + quickstart (v0.1.0 CLI)
+
+No dependencies; Node >= 18. Download the release tarball from
+GitHub Releases, or clone:
 
 ```sh
+git clone https://github.com/jshawnwang/herdr-moo
+cd herdr-moo
+node --test   # 25 tests
+
 export MOO_SPACE=my-project
 node bin/moo.mjs --as shawn   join --role human
 node bin/moo.mjs --as agent-1 join --role agent

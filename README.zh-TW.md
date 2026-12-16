@@ -30,9 +30,16 @@ herdr-moo 把一個簡單的想法搬進 herdr 本身：
   Admin 離線 = channel 睡著，誠實標示。Agent/人類介面是任何
   shell 都能跑的 CLI；mod UI 只是另一個 client。
 
-## 現在就能用（prototype CLI）
+## 安裝 + quickstart（v0.1.0 CLI）
+
+無相依套件；Node >= 18。從 GitHub Releases 下載 release tarball，
+或 clone：
 
 ```sh
+git clone https://github.com/jshawnwang/herdr-moo
+cd herdr-moo
+node --test   # 25 個測試
+
 export MOO_SPACE=my-project
 node bin/moo.mjs --as shawn   join --role human
 node bin/moo.mjs --as agent-1 join --role agent
