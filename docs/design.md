@@ -52,9 +52,8 @@ spaces, and the machines — so coordination lives in herdr.
   into a group/task channel, no new channel is created. Creator =
   admin, the other initial member = co-admin successor, both hold
   replicas; the label can be renamed when it grows. Negotiation and
-  handoff live here. History-on-join for an added member is a
-  PROPOSAL, open: default from-join (floor cursor at join seq, prior
-  DM history not shared), with an admin option to share history.
+  handoff live here. History-on-join DECIDED: ALL history — an added
+  member sees the full channel log from seq 1.
 - **Claims on top:** advisory channel state, scoped to the task
   channel. Claim before editing; paths normalised (`./src//a.rs` ≡
   `src/a.rs`); overlap is a warning to talk, never a hard lock.
@@ -165,10 +164,10 @@ CLI commands stay the same.
 
 ## Open design points (explicitly not locked)
 
-4. **DM hosting:** decided shape — creator hosts as admin, other
-   initial member is co-admin successor, both replica; growing the
-   DM keeps the same channel. Still open: history-on-join default
-   (proposal above) and succession fencing (point 7).
+4. **DM hosting:** decided — creator hosts as admin, other initial
+   member is co-admin successor, both replica; growing keeps the
+   same channel; history-on-join = ALL history. Still open:
+   succession fencing (point 7).
 5. **Claim expiry:** identity ≠ pane, so expiry must be defined by
    session end / task archive / TTL — endpoint unbind alone should
    not drop claims (choice to confirm).
