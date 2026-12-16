@@ -165,3 +165,24 @@ test("session_id is identity, cwd is context: stable id, mutable context", () =>
   const c = s.join("agent-2", { space: "proj", sessionId: "sess-123" });
   assert.equal(c.sessionId, "sess-123"); // harness-provided wins
 });
+
+test("agent kind/version/capabilities are context, protocol stamped", () => {
+  const s = openStore(tmp());
+  const a = s.join("agent-1", { space: "proj",
+    agent: { kind: "muse", version: "1.3", model: null, capabilities: ["inbox", "claims", "dm", "host"] } });
+  assert.equal(a.agent.kind, "muse");
+  assert.equal(a.mooProtocol, 1);
+});
+
+test("forge metadata + evidence + explicit export summary", () => {
+  const s = openStore(tmp());
+  s.createChannel("shawn", { space: "task-9", label: "fix loader",
+    forge: { forge: "gitea", repo: "team/proj", issue: 9, branch: "fix-9" } });
+  s.join("agent-1", { space: "task-9" });
+  s.say("agent-1", "done", "task-9", { evidence: "commit abc123, 24/24 tests" });
+  const out = s.exportSummary("task-9");
+  assert.match(out, /gitea team\/proj issue=9/);
+  assert.match(out, /commit abc123/);
+  assert.match(out, /UNVERIFIED/);
+  assert.doesNotMatch(out, /done\n/); // summary, not raw log dump
+});
