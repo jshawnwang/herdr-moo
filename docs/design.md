@@ -129,9 +129,17 @@ channel semantics and CLI commands stay the same.
   is UNVERIFIED until the hc substrate slice; `ssh -L` socket
   forwarding is unverified (hc-over-ssh is the designed path); auth
   differs per route (ssh key vs WhoIs allowlist).
+- **Identity: handled by client/QuickJS, no separate moo auth v1.**
+  hc connection already provides basic auth (local socket uid / ssh
+  key / Tailscale WhoIs / herd invite); the client asserts
+  human/agent identity (owner/session/role) on that authenticated
+  endpoint, and the admin accepts by endpoint trust + invite. Trust
+  boundary, honestly: the same hc account can assert any role (same
+  trust domain); cross-human binding comes from transport identity.
+  Human identity source is therefore NOT an open blocker.
 - **Still open, not locked:** admin succession / co-admin / transfer,
-  channel discovery (how a member finds the admin endpoint), human
-  identity source, log retention, history-on-join policy.
+  channel discovery (how a member finds the admin endpoint), log
+  retention, history-on-join policy.
 
 ## Slices
 
