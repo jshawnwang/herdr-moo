@@ -31,6 +31,7 @@ const HELP = `moo — pane/agent/human channel (prototype local store)
            [--owner HUMAN] [--session ACCT] [--endpoint PANE]
   moo create [--label L]       create channel; you are the admin host
   moo channel                  show channel admin + label
+  moo status <open|working|review|done|archived>  (admin only)
   moo leave | moo members
   moo say <text...>            one-to-many to the space channel
   moo read [--since SEQ]       channel log (replay)
@@ -72,7 +73,12 @@ try {
     }
     case "channel": {
       const ch = store.channel(space);
-      out(ch, ch ? `#${ch.space} "${ch.label}" admin=${ch.admin}` : "(no such channel yet)");
+      out(ch, ch ? `#${ch.space} "${ch.label}" admin=${ch.admin} status=${ch.status}` : "(no such channel yet)");
+      break;
+    }
+    case "status": {
+      const ch = store.setStatus(needId(), space, rest[0]);
+      out(ch, `#${ch.space} "${ch.label}" status=${ch.status} admin=${ch.admin}`);
       break;
     }
     case "leave":
@@ -84,7 +90,7 @@ try {
       break;
     }
     case "say": {
-      const m = store.say(needId(), rest.join(" "));
+      const m = store.say(needId(), rest.join(" "), space);
       out(m, fmt(m));
       break;
     }
