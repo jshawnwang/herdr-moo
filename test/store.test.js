@@ -197,9 +197,9 @@ test("DM grows into group: same channel, co-admin, rename, history floor", () =>
   s.addMember("b", chId, "c"); // co-admin can grow it
   s.renameChannel("a", chId, "task: loader fix");
   assert.equal(s.channel(chId).label, "task: loader fix");
-  // c does not see prior DM history (from-join default proposal)
-  assert.equal(s.inbox("c").messages.filter((m) => m.channel === chId).length, 0);
-  s.say("a", "now a group", chId);
+  // History-on-join = ALL history: c sees the prior DM too.
   assert.equal(s.inbox("c").messages.filter((m) => m.channel === chId).length, 1);
+  s.say("a", "now a group", chId);
+  assert.equal(s.inbox("c").messages.filter((m) => m.channel === chId).length, 2);
   assert.throws(() => s.addMember("c", chId, "a"), /only admin/);
 });
