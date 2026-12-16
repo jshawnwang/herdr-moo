@@ -225,10 +225,10 @@ export function openStore(dir) {
     },
 
     // Grow a channel (incl. a DM) by adding a member — same channel,
-    // no new one. History-on-join PROPOSAL (open): default from-join
-    // (floor cursor at current seq, prior history not shared);
-    // shareHistory=true lets the added member replay from the start.
-    addMember(byId, space, memberId, { shareHistory = false } = {}) {
+    // no new one. History-on-join DECIDED: ALL history (added member
+    // sees the full log from seq 1). shareHistory=false is the
+    // explicit restriction (floor cursor at current seq).
+    addMember(byId, space, memberId, { shareHistory = true } = {}) {
       return withLock(() => {
         const state = readState();
         const ch = state.channels?.[space];
