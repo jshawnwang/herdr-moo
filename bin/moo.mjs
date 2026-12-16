@@ -30,9 +30,12 @@ const HELP = `moo — pane/agent/human channel (prototype local store)
   moo join [--as ID] [--space S] [--role human|agent|bot] [--label L]
            [--owner HUMAN] [--session ACCT] [--session-id ID] [--endpoint PANE]
            [--cwd DIR] [--worktree W] [--repo R] [--branch B]  (context, not identity)
+           [--agent-kind muse|opencode|...] [--agent-version V] [--model M]
+           [--capabilities inbox,claims,dm,host]
   moo create [--label L]       create channel; you are the admin host
   moo channel                  show channel admin + label
   moo status <open|working|review|done|archived>  (admin only)
+  moo export                   summary for forge issue/PR (review before posting)
   moo leave | moo members
   moo say <text...>            one-to-many to the space channel
   moo read [--since SEQ]       channel log (replay)
@@ -68,12 +71,19 @@ try {
     endpoint: opts.endpoint || null,
     context: (opts.cwd || opts.worktree || opts.repo || opts.branch)
       ? { cwd: opts.cwd || null, worktree: opts.worktree || null, repo: opts.repo || null, branch: opts.branch || null }
-      : null });
+      : null,
+    agent: opts["agent-kind"] ? {
+      kind: opts["agent-kind"],
+      version: opts["agent-version"] || null,
+      model: opts.model || null,
+      capabilities: (opts.capabilities || "inbox,claims,dm").split(",").filter(Boolean),
+    } : null });
       out(m, `joined #${m.space} as ${m.id} (${m.role})`);
       break;
     }
     case "create": {
-      const ch = store.createChannel(needId(), { space, label: opts.label || null });
+      const ch = store.createChannel(needId(), { space, label: opts.label || null,
+      forge: opts.forge ? { forge: opts.forge, repo: opts.repo || null, issue: opts.issue || null, pr: opts.pr || null, branch: opts.branch || null } : null });
       out(ch, `channel #${ch.space} "${ch.label}" admin=${ch.admin}${ch.existed ? " (already existed)" : ""}`);
       break;
     }
@@ -87,6 +97,11 @@ try {
       out(ch, `#${ch.space} "${ch.label}" status=${ch.status} admin=${ch.admin}`);
       break;
     }
+    case "export": {
+      const text = store.exportSummary(space);
+      out({ space, summary: text }, text);
+      break;
+    }
     case "leave":
       out({ left: store.leave(needId()) }, `left`);
       break;
@@ -96,7 +111,7 @@ try {
       break;
     }
     case "say": {
-      const m = store.say(needId(), rest.join(" "), space);
+      const m = store.say(needId(), rest.join(" "), space, { evidence: opts.evidence || null });
       out(m, fmt(m));
       break;
     }
