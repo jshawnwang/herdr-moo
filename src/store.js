@@ -66,7 +66,7 @@ export function openStore(dir) {
     try {
       return JSON.parse(fs.readFileSync(statePath, "utf8"));
     } catch {
-      return { members: {}, claims: [], cursors: {} };
+      return { members: {}, claims: [], cursors: {}, channels: {} };
     }
   }
 
@@ -109,18 +109,32 @@ export function openStore(dir) {
   return {
     dir,
 
-    join(id, { space = "default", role = "agent", label = id } = {}) {
+    // Identity is human/agent/bot, NOT a pane. A pane is only an
+    // endpoint binding (endpoint: pane id) that can change on
+    // reconnect. Agent identity may carry owner (the human) +
+    // session account + role — exact model still open, see design.md.
+    join(id, { space = "default", role = "agent", label = id, owner = null, session = null, endpoint = null } = {}) {
       if (!id) throw new TypeError("join needs an id");
       if (!ROLES.has(role)) throw new TypeError(`role must be human|agent|bot, got ${role}`);
       return withLock(() => {
         const state = readState();
+        const prev = state.members[id];
+        const spaces = [...new Set([...(prev?.spaces ?? []), space])];
         const m = {
-          id, space, role, label,
+          id, space, spaces, role, label, owner, session, endpoint,
           machine: os.hostname(),
-          joinedAt: state.members[id]?.joinedAt ?? new Date().toISOString(),
+          joinedAt: prev?.joinedAt ?? new Date().toISOString(),
           lastSeen: new Date().toISOString(),
         };
         state.members[id] = m;
+        // Admin-hosted channel: first member hosts (admin) unless a
+        // channel was created explicitly. In the real design the
+        // admin's QuickJS mod is the server (sequencer + fan-out via
+        // hc pane-to-pane); this store directory is its stand-in.
+        state.channels ??= {};
+        if (!state.channels[space]) {
+          state.channels[space] = { space, admin: id, label: space, status: "open", createdAt: m.joinedAt };
+        }
         if (state.cursors[id] === undefined) state.cursors[id] = 0;
         writeState(state);
         return { ...m };
@@ -138,6 +152,38 @@ export function openStore(dir) {
       });
     },
 
+    createChannel(id, { space = "default", label = null } = {}) {
+      return withLock(() => {
+        const state = readState();
+        state.channels ??= {};
+        if (state.channels[space]) return { ...state.channels[space], existed: true };
+        const ch = { space, admin: id, label: label ?? space, status: "open", createdAt: new Date().toISOString() };
+        state.channels[space] = ch;
+        writeState(state);
+        return { ...ch, existed: false };
+      });
+    },
+
+    channel(space = "default") {
+      return readState().channels?.[space] ?? null;
+    },
+
+    // Task-driven lifecycle: open -> working -> review -> done ->
+    // archived. Only the channel admin (task owner) moves it.
+    setStatus(id, space, status) {
+      const STATES = ["open", "working", "review", "done", "archived"];
+      if (!STATES.includes(status)) throw new TypeError(`status must be ${STATES.join("|")}`);
+      return withLock(() => {
+        const state = readState();
+        const ch = state.channels?.[space];
+        if (!ch) throw new Error(`unknown channel: #${space}`);
+        if (ch.admin !== id) throw new Error(`only admin ${ch.admin} can set #${space} status`);
+        ch.status = status;
+        writeState(state);
+        return { ...ch };
+      });
+    },
+
     members(space = null) {
       const state = readState();
       return Object.values(state.members)
@@ -145,12 +191,19 @@ export function openStore(dir) {
     },
 
     // One-to-many: append once to the space channel log.
-    say(id, text) {
+    say(id, text, space = null) {
       return withLock(() => {
         const state = readState();
         const from = member(state, id);
+        const channel = space ?? from.space;
+        if (state.channels?.[channel]?.status === "archived") {
+          throw new Error(`#${channel} is archived (task done; log is the audit record)`);
+        }
+        if (!(from.spaces ?? [from.space]).includes(channel)) {
+          throw new Error(`${id} is not a member of #${channel} (join it first)`);
+        }
         const msg = append(state, {
-          kind: "channel", channel: from.space,
+          kind: "channel", channel,
           from: id, role: from.role, text: requireText(text),
         });
         from.lastSeen = msg.at;
@@ -185,9 +238,10 @@ export function openStore(dir) {
       const state = readState();
       const me = member(state, id);
       const cursor = state.cursors[id] ?? 0;
+      const mine = new Set(me.spaces ?? [me.space]);
       const messages = readLog().filter((m) =>
         m.seq > cursor && m.from !== id &&
-        (m.channel === me.space || m.to === id));
+        (mine.has(m.channel) || m.to === id));
       return { cursor, unread: messages.length, messages };
     },
 
