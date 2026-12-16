@@ -121,6 +121,14 @@ channel semantics and CLI commands stay the same.
   in the same list. Prototype: multi-space membership + aggregated
   inbox in one store; per-channel cursors are a known prototype
   simplification (one cursor today).
+- **Transport-agnostic:** moo rides hc pane↔pane; hc machine routes
+  carry it — local unix socket, ssh route (`machine add --ssh`, hc
+  connect over ssh stdio), Tailscale herd route, invite. The QuickJS
+  channel layer only sees endpoint = machine + pane + identity; the
+  route is hc's problem. Caveats: moo queue routing to a remote pane
+  is UNVERIFIED until the hc substrate slice; `ssh -L` socket
+  forwarding is unverified (hc-over-ssh is the designed path); auth
+  differs per route (ssh key vs WhoIs allowlist).
 - **Still open, not locked:** admin succession / co-admin / transfer,
   channel discovery (how a member finds the admin endpoint), human
   identity source, log retention, history-on-join policy.
