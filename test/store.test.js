@@ -152,3 +152,16 @@ test("task lifecycle: admin moves status, archived channel rejects say", () => {
   assert.throws(() => s.say("agent-1", "late", "task-1"), /archived/);
   assert.throws(() => s.setStatus("shawn", "task-1", "bogus"), TypeError);
 });
+
+test("session_id is identity, cwd is context: stable id, mutable context", () => {
+  const s = openStore(tmp());
+  const a = s.join("agent-1", { space: "proj", owner: "shawn", session: "acct",
+    context: { cwd: "/work/a", branch: "main" } });
+  assert.ok(a.sessionId); // generated when harness gives none
+  const b = s.join("agent-1", { space: "proj", owner: "shawn", session: "acct",
+    context: { cwd: "/work/b", branch: "feat" } });
+  assert.equal(b.sessionId, a.sessionId); // identity stable
+  assert.equal(b.context.cwd, "/work/b"); // context moved
+  const c = s.join("agent-2", { space: "proj", sessionId: "sess-123" });
+  assert.equal(c.sessionId, "sess-123"); // harness-provided wins
+});
