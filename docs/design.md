@@ -5,7 +5,7 @@ human/agent communication. UI is a notification surface later, just
 another client of the same log.
 
 Status: working prototype CLI + local store (`bin/moo.mjs`,
-`src/store.js`, 21 tests). herdr-core integration does not exist
+`src/store.js`, 22 tests). herdr-core integration does not exist
 yet; herdr-app GUI is UNVERIFIED; cross-machine is later.
 
 ## Problem
@@ -129,6 +129,13 @@ channel semantics and CLI commands stay the same.
   is UNVERIFIED until the hc substrate slice; `ssh -L` socket
   forwarding is unverified (hc-over-ssh is the designed path); auth
   differs per route (ssh key vs WhoIs allowlist).
+- **Identity vs context:** identity = human (owner) + session
+  account + `session_id` (role is a label). `session_id` distinguishes
+  same-role sessions; inbox/cursor/resume key on it; client-generated
+  UUID if the harness gives none. Working dir is NOT identity —
+  cwd/worktree/repo/branch (+ machine, pane endpoint, status) are
+  mutable presence/context metadata, announced on join/update, used
+  for claim path normalisation, omittable/redactable cross-human.
 - **Identity: handled by client/QuickJS, no separate moo auth v1.**
   hc connection already provides basic auth (local socket uid / ssh
   key / Tailscale WhoIs / herd invite); the client asserts
