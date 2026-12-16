@@ -57,7 +57,7 @@ Agent 禮儀 snippet：[skills/herdr-moo/SKILL.md](skills/herdr-moo/SKILL.md)。
   帶 role 的成員、帶 seq 的 append-only channel log、per-member
   read cursor + replay、DM 即 2-member channel、advisory claims
   與 overlap。不同 shell process 共用一個 store（lock 序列化
-  append）。`node --test` — 21 個測試，含兩個 agent process +
+  append）。`node --test` — 22 個測試，含兩個 agent process +
   一個人類的 CLI end-to-end。
 - ⚠️ **Prototype store，誠實標示：** 狀態是本機目錄（`.moo/`：
   `log.jsonl` + `state.json`），還不是 herdr-core。之後 admin 的 mod 取代

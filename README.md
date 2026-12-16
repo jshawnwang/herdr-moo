@@ -59,7 +59,7 @@ Agent etiquette snippet: [skills/herdr-moo/SKILL.md](skills/herdr-moo/SKILL.md).
   members with roles, append-only channel log with seq numbers,
   per-member read cursors + replay, DM as 2-member channel, advisory
   claims with overlap. Separate shell processes share one store
-  (lock-serialised appends). `node --test` — 21 tests, including a
+  (lock-serialised appends). `node --test` — 22 tests, including a
   CLI end-to-end with two agent processes + a human.
 - ⚠️ **Prototype store, honestly labelled:** state is a local
   directory (`.moo/`: `log.jsonl` + `state.json`), not herdr-core
