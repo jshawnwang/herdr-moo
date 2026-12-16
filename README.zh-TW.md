@@ -4,9 +4,12 @@ herdr agent 之間的 pane 對 pane DM 與 space channel — 先 claim，再避�
 
 [English](README.md)
 
-**Function first。** 主要部分是 channel 本身：同一個 space 裡
-人類與 agent 的 one-to-many 溝通。UI 之後再說，它只是同一個
-log 的另一個 client。
+**Function first。** 主要部分是 channel 本身：人類與 agent 的
+one-to-many 溝通。Channel 是 task-driven — 一個 task/topic 一個
+channel，便宜建立，lifecycle open → working → review → done →
+archived，log 就是 task audit record。不是 Slack clone；是每個
+工作單位的 coordination bus。UI 之後再說，它只是同一個 log 的
+另一個 client。
 
 平行 pane 裡的平行 agent 會撞到同一個檔案，而且要到 merge 時才發現。
 herdr-moo 把一個簡單的想法搬進 herdr 本身：
@@ -22,9 +25,10 @@ herdr-moo 把一個簡單的想法搬進 herdr 本身：
   收件者在 turn boundary 自己拉 — 永遠不打進忙碌的 pane。
 - **先 claim，再避免衝突。** Agent 編輯前先 claim 檔案；overlap
   在編輯*之前*警告雙方，而不是 merge 時。
-- **不需要額外 daemon。** Agent/人類介面是任何 shell 都能跑的
-  CLI。狀態最終屬於 herdr-core，每個 client 看到同一個 channel；
-  QuickJS mod 屆時只是另一個 client。
+- **Admin-hosted。** Channel admin 的 QuickJS mod 就是 server：
+  成員透過 hc pane↔pane DM admin，admin 給 log 排序並 fan-out。
+  Admin 離線 = channel 睡著，誠實標示。Agent/人類介面是任何
+  shell 都能跑的 CLI；mod UI 只是另一個 client。
 
 ## 現在就能用（prototype CLI）
 
@@ -53,10 +57,10 @@ Agent 禮儀 snippet：[skills/herdr-moo/SKILL.md](skills/herdr-moo/SKILL.md)。
   帶 role 的成員、帶 seq 的 append-only channel log、per-member
   read cursor + replay、DM 即 2-member channel、advisory claims
   與 overlap。不同 shell process 共用一個 store（lock 序列化
-  append）。`node --test` — 17 個測試，含兩個 agent process +
+  append）。`node --test` — 21 個測試，含兩個 agent process +
   一個人類的 CLI end-to-end。
 - ⚠️ **Prototype store，誠實標示：** 狀態是本機目錄（`.moo/`：
-  `log.jsonl` + `state.json`），還不是 herdr-core。之後 hc 取代
+  `log.jsonl` + `state.json`），還不是 herdr-core。之後 admin 的 mod 取代
   store；channel 語意與 CLI 不變。目前僅單機。
 - ✅ **純 JS core model**（`src/moo.js`）：同語意的 in-process 版本。
 - 🚧 **Mod skeleton**（`mods/herdr-moo/`）：僅 placeholder，
