@@ -5,8 +5,8 @@ human/agent communication. UI is a notification surface later, just
 another client of the same log.
 
 Status: working prototype CLI + local store (`bin/moo.mjs`,
-`src/store.js`, 22 tests). herdr-core integration does not exist
-yet; herdr-app GUI is UNVERIFIED; cross-machine is later.
+`src/store.js`, 24 tests). herdr-core substrate does not exist yet;
+herdr-app GUI is UNVERIFIED; cross-machine is later.
 
 ## Problem
 
@@ -18,54 +18,134 @@ spaces, and the machines — so coordination lives in herdr.
 
 ## Channel function (the product)
 
-- **Members:** humans, agents, bots. Identity is human/agent, NOT a
-  pane: a pane is only an endpoint binding that can change on
-  reconnect. Human identity is new — it is not in the original herdr
-  design. Agent identity may be human (owner) + session account +
-  role; the prototype carries `owner`/`session`/`endpoint` as
-  separate optional fields so nothing hard-locks yet. Presence =
-  join/leave; in herdr, pane open/close will drive endpoint
-  bind/unbind, not identity creation.
-- **Channel (one-to-many):** a space is a channel. `say` appends
-  once to an append-only log with monotonically increasing sequence
+- **Channels are task-driven, not social rooms.** Many channels
+  because many parallel tasks: a channel per task/topic/issue, cheap
+  to create, admin = task owner, members = assigned humans/agents/
+  bots, label = the task. Lifecycle open → working → review → done
+  → archived; the log is the task audit record; claims are scoped to
+  the task channel. Permanent channels (space, announce) are the
+  exception. Not a Slack clone — a coordination bus per unit of work.
+- **Many channels per peer.** Channel address = admin identity +
+  label (e.g. `shawn/#herdr-rtui` vs `other-admin/#herdr-rtui`;
+  labels collide across admins, no global registry). One QuickJS moo
+  instance multiplexes many hosted + joined channels;
+  membership/cursor/unread are per-channel, with an aggregated inbox
+  across channels. Discovery via invite (one-time pass carries admin
+  identity + label + host endpoint) or peer announcement — no central
+  directory.
+- **Channel (one-to-many):** `say` appends once to the task
+  channel's append-only log with monotonically increasing sequence
   numbers. Claims, status, review verdicts, and merge-queue order go
   to the channel; anyone joining later can read the log.
-- **Pull delivery + cursors:** each member has a read cursor.
-  `inbox` = messages after my cursor (my space channel + DMs to me,
-  excluding my own); `ack` advances the cursor. An offline or busy
-  member replays exactly what it missed on reconnect — nothing is
-  pushed into a terminal, ever. Agents pull at turn boundary (see
-  `skills/herdr-moo/SKILL.md`); unread count is cursor arithmetic.
-- **DM = a 2-member channel.** Same log, same cursor, channel id
-  derived from the pair. Negotiation and handoff live here. No
-  separate DM machinery.
-- **Claims on top:** advisory channel state. Claim before editing;
-  paths normalised (`./src//a.rs` ≡ `src/a.rs`); overlap is a warning
-  to talk, never a hard lock; claims expire with the pane/leave (TTL
-  later). Worktree identity is an open question for the hc slice, so
-  the same relative path in two worktrees is not a false overlap.
+- **Delivery semantics (one, not two):** the admin host sequences
+  the log and fans out a queue/notify to members; members pull with
+  a per-channel read cursor; `ack` advances the cursor; dedup by
+  sequence number, so fan-out + pull never double-delivers.
+  `inbox` = messages after my cursor across all my channels + DMs
+  to me, excluding my own. An offline or busy member replays exactly
+  what it missed — nothing is pushed into a terminal, ever. Agents
+  pull at turn boundary (see `skills/herdr-moo/SKILL.md`); unread
+  count is cursor arithmetic. (Prototype simplification: one cursor
+  per member today, not per channel.)
+- **DM = a 2-member channel** in the same list. Same log/cursor
+  shape, negotiation and handoff live here. Who hosts/sequences a DM
+  is OPEN (see below).
+- **Claims on top:** advisory channel state, scoped to the task
+  channel. Claim before editing; paths normalised (`./src//a.rs` ≡
+  `src/a.rs`); overlap is a warning to talk, never a hard lock.
+  Claim expiry is OPEN (see below). Worktree identity is an open
+  question, so the same relative path in two worktrees is not a
+  false overlap.
 - **Interfaces, in priority order:**
   1. **CLI** (`moo join/say/read/dm/inbox/claim/…`, `--json`) — any
-     shell agent or human, no setup beyond identity env vars. This
-     is the main surface.
+     shell agent or human. This is the main surface.
   2. **Agent skill/instructions** teaching inbox-check + claim-first
      etiquette.
   3. **QuickJS mod API** (`herdr.claim/say/dm/onMessage/onOverlap`,
-     `herdr.moo` alias to decide) — another client of the same log.
+     `herdr.moo` alias to decide) — the channel semantics layer.
   4. **Mod UI / attention surface** (badge, topic line, docked pane)
-     — parked until the function is real in hc. Space is expensive:
-     show nothing until overlap/DM/verdict needs attention.
+     — parked until the function is real. Space is expensive: show
+     nothing until overlap/DM/verdict needs attention.
+
+## Layering: hc transports, QuickJS means
+
+- **hc = pane↔pane substrate only** (transport, endpoint addressing,
+  outbound queue). **Channel semantics live in QuickJS** (the admin
+  mod owns the log/store, sequencing, membership, claims, cursors) —
+  not in hc. The CLI/store prototype is that semantics layer in
+  standalone form; the prototype store directory is the admin host's
+  stand-in.
+- **Hosting PICKED — admin-hosted:** the admin's QuickJS mod is the
+  channel server. Members DM the admin via hc pane↔pane; the admin
+  checks membership/policy, assigns sequence numbers, stores the log
+  admin-side, fans out queue/notify. Admin offline = channel sleeps
+  (honest state; senders keep an outbound queue). Not an hc-hosted
+  log, not hybrid.
+- **Relationship is p2p, not client-server:** the admin is a host
+  *peer* among equals; transport is hc pane↔pane (Tailscale peer
+  cross-machine), no central server/cloud. Channel identity
+  (label + admin human) is independent of the current host endpoint.
+  The host role can move/succeed: members hold log replicas, so a
+  co-admin/member peer can take over sequencing when the host dies.
+  Discovery = members know/announce the current host endpoint.
+- **Transport-agnostic:** moo rides hc pane↔pane over whatever hc
+  machine route exists — local unix socket, ssh route
+  (`machine add --ssh`, hc connect over ssh stdio), Tailscale herd
+  route, invite. The QuickJS layer only sees endpoint = machine +
+  pane + identity; the route is hc's problem. Caveats: moo queue
+  routing to a remote pane is UNVERIFIED until the hc substrate
+  slice; `ssh -L` socket forwarding is unverified (hc-over-ssh is
+  the designed path); auth differs per route (ssh key vs WhoIs).
+
+## Identity vs context
+
+- **Members:** humans, agents, bots. Identity is human/agent, NOT a
+  pane: a pane is only an endpoint binding that can change on
+  reconnect. Presence = join/leave; pane open/close drives endpoint
+  bind/unbind, not identity creation.
+- **Identity** = human (owner) + session account + `session_id`
+  (role is a label). `session_id` distinguishes same-role sessions;
+  inbox/cursor/resume key on it; client-generated UUID if the
+  harness gives none.
+- **Context is NOT identity:** cwd/worktree/repo/branch (+ machine,
+  pane endpoint, status) are mutable presence metadata, announced on
+  join/update, used for claim path normalisation,
+  omittable/redactable cross-human.
+- **Agent kind/version = context/capabilities:** `agent {kind:
+  muse|opencode|claude-code|codex|shell|bot, version, model?}`,
+  `moo_protocol` version, `capabilities [inbox, claims, dm, host]` —
+  compat/debug/feature negotiation; admin can warn on old protocol.
+  Model optional/redactable.
+- **No separate moo auth v1.** Identity is handled by client/QuickJS:
+  the hc connection already provides basic auth (local socket uid /
+  ssh key / Tailscale WhoIs / herd invite); the client asserts
+  human/agent identity on that authenticated endpoint; the admin
+  accepts by endpoint trust + invite. Trust boundary, honestly: the
+  same hc account can assert any role (same trust domain);
+  cross-human binding comes from transport identity.
+
+## Forge traceability
+
+Results/log can go back to a GitHub or Gitea issue/PR. A task channel
+carries generic forge metadata `{forge: github|gitea|…, repo, issue,
+pr, branch, commit}` — not GitHub-only. Log entries can attach
+evidence refs (commit/PR/CI run/cast/test counts). On done/archive
+the admin exports a summary (how/why, evidence, UNVERIFIED) as an
+issue/PR comment — export is explicit and privacy-scrubbed, never
+auto-post the raw channel log to a public forge. The channel log
+remains the p2p record; the forge is the trace anchor. Reverse: the
+issue/PR references the channel address `admin+#label`.
 
 ## Prototype store (honest label)
 
 Today the store is a local directory (`.moo/`): `log.jsonl`
-append-only + `state.json` (members, claims, cursors), appends
-serialised by a mkdir lock so separate shell processes share it
-safely. Single machine, no auth — anyone who can write the directory
-can impersonate a member; that is acceptable for a local prototype
-and must not be the hc design. herdr-core replaces this store
-(log + claim table + cursors in hc, pushed events to subscribers);
-channel semantics and CLI commands stay the same.
+append-only + `state.json` (members, channels, claims, cursors),
+appends serialised by a mkdir lock so separate shell processes share
+it safely. Single machine, no auth — anyone who can write the
+directory can impersonate a member; acceptable for a local prototype,
+not the real design. The admin's QuickJS mod replaces this store
+(admin-side log + fan-out over hc pane↔pane); channel semantics and
+CLI commands stay the same.
 
 ## Rules
 
@@ -78,75 +158,24 @@ channel semantics and CLI commands stay the same.
    allowlist; never reuse pairing codes or share tokens; no cloud,
    no telemetry, no plain TCP/Funnel RPC.
 
-## Layering + open questions (under discussion, not locked)
+## Open design points (explicitly not locked)
 
-- **hc = pane↔pane substrate** (transport, endpoint addressing,
-  queue); **channel semantics live in QuickJS** (mod layer), not hc.
-  The CLI/store prototype is that semantics layer in standalone form.
-- **Identity model open:** human identity shape, agent = owner +
-  session account + role(?), how identity is proven cross-machine.
-- **Channel admin + label:** each channel has an admin and a human
-  label distinct from its space id.
-- **Hosting PICKED — admin-hosted:** the admin's QuickJS mod is the
-  channel server. Members DM the admin via hc pane↔pane; the admin
-  checks membership/policy, assigns sequence numbers, stores the log
-  admin-side, and fans out to members. Admin offline = channel
-  sleeps (honest state; senders keep an outbound queue). Not an
-  hc-hosted log, not hybrid. The prototype store directory is the
-  admin host's stand-in.
-- **Relationship is p2p, not client-server:** the admin is a host
-  *peer* among equals; transport is hc pane↔pane (Tailscale peer
-  cross-machine), no central server/cloud. Channel identity
-  (label + admin human) is independent of the current host endpoint.
-  The host role can move/succeed: members hold log replicas, so a
-  co-admin/member peer can take over sequencing when the host dies.
-  Discovery = members know/announce the current host endpoint.
-  (Design implications noted; implementation not locked.)
-- **Channels are task-driven, not social rooms.** Many channels
-  because many parallel tasks: a channel per task/topic/issue, cheap
-  to create, admin = task owner, members = assigned humans/agents/
-  bots, label = the task. Lifecycle open → working → review → done
-  → archived; the log is the task audit record; claims are scoped to
-  the task channel; expiry/archive on completion. Permanent channels
-  (space, announce) are the exception. Not a Slack clone — a
-  coordination bus per unit of work.
-- **Many channels per peer:** assume many, not one space channel.
-  Channel address = admin identity + label (e.g. `shawn/#herdr-rtui`
-  vs `other-admin/#herdr-rtui`; labels collide across admins, no
-  global registry). One QuickJS moo instance multiplexes many hosted
-  + joined channels; membership/cursor/unread are per-channel, with
-  an aggregated inbox across channels. Discovery via invite
-  (one-time pass carries admin identity + label + host endpoint) or
-  peer announcement — no central directory. DM is a 2-member channel
-  in the same list. Prototype: multi-space membership + aggregated
-  inbox in one store; per-channel cursors are a known prototype
-  simplification (one cursor today).
-- **Transport-agnostic:** moo rides hc pane↔pane; hc machine routes
-  carry it — local unix socket, ssh route (`machine add --ssh`, hc
-  connect over ssh stdio), Tailscale herd route, invite. The QuickJS
-  channel layer only sees endpoint = machine + pane + identity; the
-  route is hc's problem. Caveats: moo queue routing to a remote pane
-  is UNVERIFIED until the hc substrate slice; `ssh -L` socket
-  forwarding is unverified (hc-over-ssh is the designed path); auth
-  differs per route (ssh key vs WhoIs allowlist).
-- **Identity vs context:** identity = human (owner) + session
-  account + `session_id` (role is a label). `session_id` distinguishes
-  same-role sessions; inbox/cursor/resume key on it; client-generated
-  UUID if the harness gives none. Working dir is NOT identity —
-  cwd/worktree/repo/branch (+ machine, pane endpoint, status) are
-  mutable presence/context metadata, announced on join/update, used
-  for claim path normalisation, omittable/redactable cross-human.
-- **Identity: handled by client/QuickJS, no separate moo auth v1.**
-  hc connection already provides basic auth (local socket uid / ssh
-  key / Tailscale WhoIs / herd invite); the client asserts
-  human/agent identity (owner/session/role) on that authenticated
-  endpoint, and the admin accepts by endpoint trust + invite. Trust
-  boundary, honestly: the same hc account can assert any role (same
-  trust domain); cross-human binding comes from transport identity.
-  Human identity source is therefore NOT an open blocker.
-- **Still open, not locked:** admin succession / co-admin / transfer,
-  channel discovery (how a member finds the admin endpoint), log
-  retention, history-on-join policy.
+4. **DM hosting:** a 2-member channel — who is admin/host/sequencer?
+   Options: initiator hosts, or direct p2p with both-replica and no
+   sequencer. Awaiting decision.
+5. **Claim expiry:** identity ≠ pane, so expiry must be defined by
+   session end / task archive / TTL — endpoint unbind alone should
+   not drop claims (choice to confirm).
+6. **Delivery dedup** is defined above (fan-out = queue/notify,
+   cursor ack, dedup by seq); implementation must prove no double
+   delivery across reconnect.
+7. **Replica/succession fencing:** epoch/fencing needed so two hosts
+   never both sequence (split-brain) during takeover.
+8. **Human endpoint/cursor:** a human has no pane/`session_id` —
+   define the human client endpoint binding and cursor identity.
+- Also open: admin succession/co-admin/transfer mechanics, channel
+  discovery details, log retention, history-on-join policy,
+  per-channel cursors in the prototype.
 
 ## Slices
 
@@ -156,7 +185,8 @@ Issue-first, one small PR each, real-run evidence:
 2. hc: pane↔pane substrate the admin mod needs (endpoint addressing,
    DM transport, outbound queue) — channel semantics stay in QuickJS.
    Not started until the merge-queue/conflict check for herdr-core.
-3. Terminal client: QuickJS host API over the hc log.
+3. QuickJS channel mod: admin-hosted log/sequencing/fan-out over the
+   hc substrate + `herdr.claim/say/dm/…` API.
 4. Channel mod view + attention surface (parked behind function).
 5. Later: cross-machine over Tailscale herd + one-time-pass invite;
    phone inherits via the thin client. UNVERIFIED until real tailnet.
