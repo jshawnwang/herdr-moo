@@ -5,7 +5,7 @@ human/agent communication. UI is a notification surface later, just
 another client of the same log.
 
 Status: working prototype CLI + local store (`bin/moo.mjs`,
-`src/store.js`, 17 tests). herdr-core integration does not exist
+`src/store.js`, 21 tests). herdr-core integration does not exist
 yet; herdr-app GUI is UNVERIFIED; cross-machine is later.
 
 ## Problem
@@ -18,10 +18,14 @@ spaces, and the machines — so coordination lives in herdr.
 
 ## Channel function (the product)
 
-- **Members:** humans, agents, bots. Identity = id + role
-  (`human|agent|bot`), machine added when cross-machine lands.
-  Presence = join/leave; in herdr, pane open = join its space
-  channel, pane close = leave (claims dropped).
+- **Members:** humans, agents, bots. Identity is human/agent, NOT a
+  pane: a pane is only an endpoint binding that can change on
+  reconnect. Human identity is new — it is not in the original herdr
+  design. Agent identity may be human (owner) + session account +
+  role; the prototype carries `owner`/`session`/`endpoint` as
+  separate optional fields so nothing hard-locks yet. Presence =
+  join/leave; in herdr, pane open/close will drive endpoint
+  bind/unbind, not identity creation.
 - **Channel (one-to-many):** a space is a channel. `say` appends
   once to an append-only log with monotonically increasing sequence
   numbers. Claims, status, review verdicts, and merge-queue order go
@@ -74,12 +78,60 @@ channel semantics and CLI commands stay the same.
    allowlist; never reuse pairing codes or share tokens; no cloud,
    no telemetry, no plain TCP/Funnel RPC.
 
+## Layering + open questions (under discussion, not locked)
+
+- **hc = pane↔pane substrate** (transport, endpoint addressing,
+  queue); **channel semantics live in QuickJS** (mod layer), not hc.
+  The CLI/store prototype is that semantics layer in standalone form.
+- **Identity model open:** human identity shape, agent = owner +
+  session account + role(?), how identity is proven cross-machine.
+- **Channel admin + label:** each channel has an admin and a human
+  label distinct from its space id.
+- **Hosting PICKED — admin-hosted:** the admin's QuickJS mod is the
+  channel server. Members DM the admin via hc pane↔pane; the admin
+  checks membership/policy, assigns sequence numbers, stores the log
+  admin-side, and fans out to members. Admin offline = channel
+  sleeps (honest state; senders keep an outbound queue). Not an
+  hc-hosted log, not hybrid. The prototype store directory is the
+  admin host's stand-in.
+- **Relationship is p2p, not client-server:** the admin is a host
+  *peer* among equals; transport is hc pane↔pane (Tailscale peer
+  cross-machine), no central server/cloud. Channel identity
+  (label + admin human) is independent of the current host endpoint.
+  The host role can move/succeed: members hold log replicas, so a
+  co-admin/member peer can take over sequencing when the host dies.
+  Discovery = members know/announce the current host endpoint.
+  (Design implications noted; implementation not locked.)
+- **Channels are task-driven, not social rooms.** Many channels
+  because many parallel tasks: a channel per task/topic/issue, cheap
+  to create, admin = task owner, members = assigned humans/agents/
+  bots, label = the task. Lifecycle open → working → review → done
+  → archived; the log is the task audit record; claims are scoped to
+  the task channel; expiry/archive on completion. Permanent channels
+  (space, announce) are the exception. Not a Slack clone — a
+  coordination bus per unit of work.
+- **Many channels per peer:** assume many, not one space channel.
+  Channel address = admin identity + label (e.g. `shawn/#herdr-rtui`
+  vs `other-admin/#herdr-rtui`; labels collide across admins, no
+  global registry). One QuickJS moo instance multiplexes many hosted
+  + joined channels; membership/cursor/unread are per-channel, with
+  an aggregated inbox across channels. Discovery via invite
+  (one-time pass carries admin identity + label + host endpoint) or
+  peer announcement — no central directory. DM is a 2-member channel
+  in the same list. Prototype: multi-space membership + aggregated
+  inbox in one store; per-channel cursors are a known prototype
+  simplification (one cursor today).
+- **Still open, not locked:** admin succession / co-admin / transfer,
+  channel discovery (how a member finds the admin endpoint), human
+  identity source, log retention, history-on-join policy.
+
 ## Slices
 
 Issue-first, one small PR each, real-run evidence:
 
 1. CLI + agent interface on the prototype store (this slice).
-2. hc: channel log + cursors + claim table + overlap event (no UI).
+2. hc: pane↔pane substrate the admin mod needs (endpoint addressing,
+   DM transport, outbound queue) — channel semantics stay in QuickJS.
    Not started until the merge-queue/conflict check for herdr-core.
 3. Terminal client: QuickJS host API over the hc log.
 4. Channel mod view + attention surface (parked behind function).
