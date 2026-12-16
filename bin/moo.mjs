@@ -28,7 +28,8 @@ const storeDir = opts.store || process.env.MOO_HOME || path.join(process.cwd(), 
 const HELP = `moo — pane/agent/human channel (prototype local store)
 
   moo join [--as ID] [--space S] [--role human|agent|bot] [--label L]
-           [--owner HUMAN] [--session ACCT] [--endpoint PANE]
+           [--owner HUMAN] [--session ACCT] [--session-id ID] [--endpoint PANE]
+           [--cwd DIR] [--worktree W] [--repo R] [--branch B]  (context, not identity)
   moo create [--label L]       create channel; you are the admin host
   moo channel                  show channel admin + label
   moo status <open|working|review|done|archived>  (admin only)
@@ -62,7 +63,12 @@ try {
   const store = openStore(storeDir);
   switch (cmd) {
     case "join": {
-      const m = store.join(needId(), { space, role: opts.role || "agent", label: opts.label || id, owner: opts.owner || null, session: opts.session || null, endpoint: opts.endpoint || null });
+      const m = store.join(needId(), { space, role: opts.role || "agent", label: opts.label || id, owner: opts.owner || null, session: opts.session || null,
+    sessionId: opts["session-id"] || process.env.MOO_SESSION_ID || null,
+    endpoint: opts.endpoint || null,
+    context: (opts.cwd || opts.worktree || opts.repo || opts.branch)
+      ? { cwd: opts.cwd || null, worktree: opts.worktree || null, repo: opts.repo || null, branch: opts.branch || null }
+      : null });
       out(m, `joined #${m.space} as ${m.id} (${m.role})`);
       break;
     }
