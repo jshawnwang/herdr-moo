@@ -170,12 +170,15 @@ export function openStore(dir) {
       });
     },
 
-    createChannel(id, { space = "default", label = null } = {}) {
+    createChannel(id, { space = "default", label = null, forge = null } = {}) {
       return withLock(() => {
         const state = readState();
         state.channels ??= {};
         if (state.channels[space]) return { ...state.channels[space], existed: true };
-        const ch = { space, admin: id, label: label ?? space, status: "open", createdAt: new Date().toISOString() };
+        // Forge links are generic metadata (github|gitea|...), never
+        // GitHub-only. The channel log stays the p2p record; the
+        // forge issue/PR is the trace anchor.
+        const ch = { space, admin: id, label: label ?? space, status: "open", forge, createdAt: new Date().toISOString() };
         state.channels[space] = ch;
         writeState(state);
         return { ...ch, existed: false };
@@ -202,6 +205,25 @@ export function openStore(dir) {
       });
     },
 
+    // Explicit, privacy-scrubbed export for a forge issue/PR comment
+    // on done/archive. NEVER auto-post the raw channel log publicly;
+    // a human reviews this summary first.
+    exportSummary(space) {
+      const state = readState();
+      const ch = state.channels?.[space];
+      if (!ch) throw new Error(`unknown channel: #${space}`);
+      const msgs = readLog().filter((m) => m.channel === space);
+      const evidence = msgs.filter((m) => m.evidence)
+        .map((m) => `- #${m.seq} ${m.from}: ${m.evidence}`);
+      return [
+        `## ${ch.label} (${ch.admin}/#${space}) — ${ch.status}`,
+        ch.forge ? `Forge: ${ch.forge.forge ?? ""} ${ch.forge.repo ?? ""} issue=${ch.forge.issue ?? "-"} pr=${ch.forge.pr ?? "-"} branch=${ch.forge.branch ?? "-"}` : null,
+        ``, `Messages: ${msgs.length}, members: ${Object.values(state.members).filter((m) => (m.spaces ?? []).includes(space)).map((m) => m.id).join(", ") || "-"}`,
+        ``, `Evidence:`, ...(evidence.length ? evidence : ["- (none attached)"]),
+        ``, `UNVERIFIED: (fill before posting)`,
+      ].filter((l) => l !== null).join("\n");
+    },
+
     members(space = null) {
       const state = readState();
       return Object.values(state.members)
@@ -209,7 +231,7 @@ export function openStore(dir) {
     },
 
     // One-to-many: append once to the space channel log.
-    say(id, text, space = null) {
+    say(id, text, space = null, { evidence = null } = {}) {
       return withLock(() => {
         const state = readState();
         const from = member(state, id);
@@ -221,7 +243,7 @@ export function openStore(dir) {
           throw new Error(`${id} is not a member of #${channel} (join it first)`);
         }
         const msg = append(state, {
-          kind: "channel", channel,
+          kind: "channel", channel, evidence,
           from: id, role: from.role, text: requireText(text),
         });
         from.lastSeen = msg.at;
