@@ -186,3 +186,20 @@ test("forge metadata + evidence + explicit export summary", () => {
   assert.match(out, /UNVERIFIED/);
   assert.doesNotMatch(out, /done\n/); // summary, not raw log dump
 });
+
+test("DM grows into group: same channel, co-admin, rename, history floor", () => {
+  const s = openStore(tmp());
+  s.join("a", { space: "proj" }); s.join("b", { space: "proj" }); s.join("c", { space: "proj" });
+  s.dm("a", "b", "private first");
+  const chId = "dm:a|b";
+  assert.equal(s.channel(chId).admin, "a");
+  assert.equal(s.channel(chId).coAdmin, "b");
+  s.addMember("b", chId, "c"); // co-admin can grow it
+  s.renameChannel("a", chId, "task: loader fix");
+  assert.equal(s.channel(chId).label, "task: loader fix");
+  // c does not see prior DM history (from-join default proposal)
+  assert.equal(s.inbox("c").messages.filter((m) => m.channel === chId).length, 0);
+  s.say("a", "now a group", chId);
+  assert.equal(s.inbox("c").messages.filter((m) => m.channel === chId).length, 1);
+  assert.throws(() => s.addMember("c", chId, "a"), /only admin/);
+});
