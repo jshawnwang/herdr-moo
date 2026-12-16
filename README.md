@@ -4,77 +4,86 @@ Pane-to-pane DM and space channels for herdr agents — claims before collisions
 
 [繁體中文](README.zh-TW.md)
 
+**Function first.** The main part is the channel itself: one-to-many
+communication between humans and agents sharing a space. UI comes
+later, as just another client of the same log.
+
 Parallel agents in parallel panes collide on files, and nobody knows
 until merge time. herdr-moo copies a simple idea into herdr itself:
 
-- **Presence is the pane.** Open a pane, you join. Close it, you leave.
-- **A space is a channel.** Every pane in the space is a member.
-  Claims, status, and merge-queue order go to the channel.
-- **DM is 1×1.** Pane-to-pane negotiation and handoff go to a DM.
+- **Members are humans, agents, and bots.** Identity is an id plus a
+  role (`human|agent|bot`); presence is join/leave — in herdr, the
+  pane opening and closing.
+- **A space is a channel.** One-to-many: `say` appends once to an
+  append-only log with sequence numbers. Every member pulls with its
+  own read cursor, so an offline member replays exactly what it
+  missed on reconnect. Claims, status, and merge-queue order go here.
+- **DM is the same mechanism.** A 2-member channel for negotiation
+  and handoff. Pulled by the recipient at its turn boundary — never
+  typed into a busy pane.
 - **Claims before collisions.** An agent claims the files it is about
-  to edit; if another pane already holds one, both sides get an
-  overlap warning *before* the edit, not at merge.
-- **No extra daemon.** The client is just a QuickJS mod. State
-  (claims, messages, members) belongs in herdr-core, so every client
-  sees the same channel and it survives a client restart.
+  to edit; overlap warns both sides *before* the edit, not at merge.
+- **No extra daemon.** The agent/human interface is a CLI any shell
+  can run. State belongs in herdr-core eventually, so every client
+  sees the same channel; a QuickJS mod is then just another client.
 
-## Status: prototype
+## Use it today (prototype CLI)
 
-Honest status, in order of what exists:
+```sh
+export MOO_SPACE=my-project
+node bin/moo.mjs --as shawn   join --role human
+node bin/moo.mjs --as agent-1 join --role agent
+node bin/moo.mjs --as agent-2 join --role agent
 
-- ✅ **Pure-JS core prototype** (`src/moo.js`): members, advisory
-  claims with overlap detection, channel log, per-pane message
-  queue, DM with sender identity and mute. No dependencies.
-  `node --test` — 11 tests. `node examples/demo.mjs` — runnable demo.
-- 🚧 **Mod skeleton** (`mods/herdr-moo/`): shape follows existing
-  herdr mods (`mod.json` + `mod.js`). It renders a placeholder only.
-  UNVERIFIED in herdr-rtui and herdr-app — not run in either yet.
-- ⏳ **herdr-core integration**: not yet. The claim table, overlap
-  event, and per-pane queue need to live in hc; the QuickJS host API
-  (`herdr.claim` / `say` / `dm` / `onMessage` / `onOverlap`) does not
-  exist yet. See `docs/design.md` for the sketch.
+node bin/moo.mjs --as shawn   say "claim before editing, please"
+node bin/moo.mjs --as agent-1 claim src/loader.rs
+node bin/moo.mjs --as agent-2 claim ./src//loader.rs
+# OVERLAP src/loader.rs also held by agent-1 — talk before you edit
+node bin/moo.mjs --as agent-2 dm agent-1 "you take loader.rs, I take api.rs"
+node bin/moo.mjs --as agent-1 inbox --ack   # pulls #1 + the DM, cursor advances
+```
+
+Commands: `join leave members say read dm inbox [--ack] claim
+release claims`, `--json` on any of them. Identity `--as`/`$MOO_ID`,
+space `--space`/`$MOO_SPACE`, store `--store`/`$MOO_HOME`.
+Agent etiquette snippet: [skills/herdr-moo/SKILL.md](skills/herdr-moo/SKILL.md).
+
+## Status: prototype, function first
+
+- ✅ **Channel function, usable now** (`src/store.js` + `bin/moo.mjs`):
+  members with roles, append-only channel log with seq numbers,
+  per-member read cursors + replay, DM as 2-member channel, advisory
+  claims with overlap. Separate shell processes share one store
+  (lock-serialised appends). `node --test` — 17 tests, including a
+  CLI end-to-end with two agent processes + a human.
+- ⚠️ **Prototype store, honestly labelled:** state is a local
+  directory (`.moo/`: `log.jsonl` + `state.json`), not herdr-core
+  yet. hc replaces the store later; channel semantics and the CLI
+  stay. Single machine only for now.
+- ✅ **Pure-JS core model** (`src/moo.js`): the in-process version of
+  the same semantics.
+- 🚧 **Mod skeleton** (`mods/herdr-moo/`): placeholder only,
+  UNVERIFIED in herdr-rtui and herdr-app. UI/attention surface is
+  parked behind channel function.
+- ⏳ **herdr-core integration**: not yet — claim table, log, cursors,
+  and queue in hc; QuickJS host API (`herdr.claim`/`say`/`dm`/…)
+  after that. See `docs/design.md`.
 - ⏳ **Cross-machine**: later, over a Tailscale herd with a one-time
-  invite pass. Not built; UNVERIFIED until a real tailnet run.
+  invite pass. UNVERIFIED until a real tailnet run.
 
 ## Two rules that do not bend
 
-1. **A DM is never typed into a pane.** Raw terminal input into a
-   busy agent, editor, or shell is injection. Messages go to a
-   per-pane queue and are rendered by the mod, with sender identity
-   attached. Only a human's explicit "send to pane input" action may
-   type into a pane.
+1. **A message is never typed into a pane.** Raw terminal input into
+   a busy agent, editor, or shell is injection. Delivery is pull:
+   inbox + cursor, at the recipient's turn boundary, sender identity
+   attached. Only a human's explicit "send to pane input" may type.
 2. **Claims are advisory, never a hard lock.** Overlap is a warning,
    not a block. Users and agents stay free to proceed.
 
-## Try the prototype
-
-```sh
-node --test            # 11 tests, no dependencies
-node examples/demo.mjs # two agents, one file, one overlap warning
-```
-
-```js
-import { createMoo } from "./src/moo.js";
-
-const moo = createMoo();
-moo.join("pane-1", { space: "my-project", label: "agent-1" });
-moo.join("pane-2", { space: "my-project", label: "agent-2" });
-
-moo.claim("pane-1", ["src/loader.rs"]);
-moo.claim("pane-2", ["./src//loader.rs"]).overlaps;
-// [{ file: "src/loader.rs", paneId: "pane-2", holders: ["pane-1"] }]
-
-moo.dm("pane-2", "pane-1", "you take loader.rs, I take api.rs");
-moo.drain("pane-1"); // the DM, with sender identity
-```
-
 ## Design
 
-See [docs/design.md](docs/design.md): claim table, overlap event,
-per-pane queue, and the proposed QuickJS API sketch
-(`herdr.claim` / `herdr.say` / `herdr.dm` / `herdr.onMessage` /
-`herdr.onOverlap`, with `herdr.moo` as a possible friendly alias —
-sketch only, nothing is wired up yet).
+See [docs/design.md](docs/design.md): channel log, cursors, replay,
+DM-as-channel, claims on top, and the proposed QuickJS API sketch.
 
 ## License
 

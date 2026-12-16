@@ -4,74 +4,83 @@ herdr agent 之間的 pane 對 pane DM 與 space channel — 先 claim，再避�
 
 [English](README.md)
 
+**Function first。** 主要部分是 channel 本身：同一個 space 裡
+人類與 agent 的 one-to-many 溝通。UI 之後再說，它只是同一個
+log 的另一個 client。
+
 平行 pane 裡的平行 agent 會撞到同一個檔案，而且要到 merge 時才發現。
 herdr-moo 把一個簡單的想法搬進 herdr 本身：
 
-- **Presence 就是 pane。** 開 pane 就加入，關 pane 就離開。
-- **Space 就是 channel。** Space 裡每個 pane 都是成員。
-  Claim、狀態、merge queue 順序都發到 channel。
-- **DM 是 1×1。** Pane 之間的協商與交接走 DM。
-- **先 claim，再避免衝突。** Agent 編輯前先 claim 檔案；如果另一個
-  pane 已經持有，雙方在編輯*之前*就收到 overlap 警告，而不是 merge 時。
-- **不需要額外 daemon。** Client 只是一個 QuickJS mod。狀態
-  （claims、messages、members）放在 herdr-core，每個 client 看到
-  同一個 channel，client 重啟也不會消失。
+- **成員是人類、agent 與 bot。** Identity 是 id 加 role
+  （`human|agent|bot`）；presence 是 join/leave — 在 herdr 裡就是
+  pane 開與關。
+- **Space 就是 channel。** One-to-many：`say` append 一次到
+  append-only log，帶 sequence number。每個成員用自己的 read
+  cursor 拉取，離線成員重連時剛好 replay 錯過的訊息。
+  Claim、狀態、merge queue 順序都發這裡。
+- **DM 是同一個機制。** 2-member channel，用於協商與交接。
+  收件者在 turn boundary 自己拉 — 永遠不打進忙碌的 pane。
+- **先 claim，再避免衝突。** Agent 編輯前先 claim 檔案；overlap
+  在編輯*之前*警告雙方，而不是 merge 時。
+- **不需要額外 daemon。** Agent/人類介面是任何 shell 都能跑的
+  CLI。狀態最終屬於 herdr-core，每個 client 看到同一個 channel；
+  QuickJS mod 屆時只是另一個 client。
 
-## 狀態：prototype
+## 現在就能用（prototype CLI）
 
-誠實狀態，依實際存在的順序：
+```sh
+export MOO_SPACE=my-project
+node bin/moo.mjs --as shawn   join --role human
+node bin/moo.mjs --as agent-1 join --role agent
+node bin/moo.mjs --as agent-2 join --role agent
 
-- ✅ **純 JS core prototype**（`src/moo.js`）：members、advisory
-  claims 與 overlap 偵測、channel log、per-pane message queue、
-  帶 sender identity 與 mute 的 DM。無相依套件。
-  `node --test` — 11 個測試。`node examples/demo.mjs` — 可跑的 demo。
-- 🚧 **Mod skeleton**（`mods/herdr-moo/`）：形狀比照既有 herdr mod
-  （`mod.json` + `mod.js`），目前只 render placeholder。
-  在 herdr-rtui 與 herdr-app 都 UNVERIFIED — 尚未在任一邊跑過。
-- ⏳ **herdr-core 整合**：尚未。Claim table、overlap event、
-  per-pane queue 需要進 hc；QuickJS host API（`herdr.claim` /
-  `say` / `dm` / `onMessage` / `onOverlap`）還不存在。
-  Sketch 見 `docs/design.md`。
+node bin/moo.mjs --as shawn   say "claim before editing, please"
+node bin/moo.mjs --as agent-1 claim src/loader.rs
+node bin/moo.mjs --as agent-2 claim ./src//loader.rs
+# OVERLAP src/loader.rs also held by agent-1 — talk before you edit
+node bin/moo.mjs --as agent-2 dm agent-1 "you take loader.rs, I take api.rs"
+node bin/moo.mjs --as agent-1 inbox --ack   # 拉到 #1 + DM，cursor 前進
+```
+
+指令：`join leave members say read dm inbox [--ack] claim
+release claims`，每個都能加 `--json`。Identity 用 `--as`/`$MOO_ID`，
+space 用 `--space`/`$MOO_SPACE`，store 用 `--store`/`$MOO_HOME`。
+Agent 禮儀 snippet：[skills/herdr-moo/SKILL.md](skills/herdr-moo/SKILL.md)。
+
+## 狀態：prototype，function first
+
+- ✅ **Channel function，現在可用**（`src/store.js` + `bin/moo.mjs`）：
+  帶 role 的成員、帶 seq 的 append-only channel log、per-member
+  read cursor + replay、DM 即 2-member channel、advisory claims
+  與 overlap。不同 shell process 共用一個 store（lock 序列化
+  append）。`node --test` — 17 個測試，含兩個 agent process +
+  一個人類的 CLI end-to-end。
+- ⚠️ **Prototype store，誠實標示：** 狀態是本機目錄（`.moo/`：
+  `log.jsonl` + `state.json`），還不是 herdr-core。之後 hc 取代
+  store；channel 語意與 CLI 不變。目前僅單機。
+- ✅ **純 JS core model**（`src/moo.js`）：同語意的 in-process 版本。
+- 🚧 **Mod skeleton**（`mods/herdr-moo/`）：僅 placeholder，
+  在 herdr-rtui 與 herdr-app 都 UNVERIFIED。UI/attention surface
+  排在 channel function 之後。
+- ⏳ **herdr-core 整合**：尚未 — claim table、log、cursor、queue
+  進 hc；之後才是 QuickJS host API（`herdr.claim`/`say`/`dm`/…）。
+  見 `docs/design.md`。
 - ⏳ **跨機器**：之後，透過 Tailscale herd 加 one-time invite pass。
-  尚未建；真 tailnet 跑過之前都是 UNVERIFIED。
+  真 tailnet 跑過之前都是 UNVERIFIED。
 
 ## 兩條不退讓的規則
 
-1. **DM 永遠不打進 pane。** 把 raw terminal input 打進忙碌的
-   agent、editor 或 shell 是 injection。訊息進 per-pane queue，
-   由 mod render，並附上 sender identity。只有人類明確的
-   「send to pane input」動作可以打進 pane。
+1. **訊息永遠不打進 pane。** 把 raw terminal input 打進忙碌的
+   agent、editor 或 shell 是 injection。Delivery 是 pull：
+   inbox + cursor，在收件者 turn boundary，附 sender identity。
+   只有人類明確的「send to pane input」可以打字進去。
 2. **Claim 是 advisory，永遠不是 hard lock。** Overlap 是警告，
    不是阻擋。使用者與 agent 保持自由。
 
-## 試跑 prototype
-
-```sh
-node --test            # 11 個測試，無相依套件
-node examples/demo.mjs # 兩個 agent、一個檔案、一個 overlap 警告
-```
-
-```js
-import { createMoo } from "./src/moo.js";
-
-const moo = createMoo();
-moo.join("pane-1", { space: "my-project", label: "agent-1" });
-moo.join("pane-2", { space: "my-project", label: "agent-2" });
-
-moo.claim("pane-1", ["src/loader.rs"]);
-moo.claim("pane-2", ["./src//loader.rs"]).overlaps;
-// [{ file: "src/loader.rs", paneId: "pane-2", holders: ["pane-1"] }]
-
-moo.dm("pane-2", "pane-1", "you take loader.rs, I take api.rs");
-moo.drain("pane-1"); // DM，附 sender identity
-```
-
 ## 設計
 
-見 [docs/design.md](docs/design.md)：claim table、overlap event、
-per-pane queue，以及提議的 QuickJS API sketch（`herdr.claim` /
-`herdr.say` / `herdr.dm` / `herdr.onMessage` / `herdr.onOverlap`，
-`herdr.moo` 作為可能的友善 alias — 僅 sketch，尚未接線）。
+見 [docs/design.md](docs/design.md)：channel log、cursor、replay、
+DM-as-channel、claims 在其上，以及提議的 QuickJS API sketch。
 
 ## 授權
 
