@@ -5,7 +5,7 @@ human/agent communication. UI is a notification surface later, just
 another client of the same log.
 
 Status: working prototype CLI + local store (`bin/moo.mjs`,
-`src/store.js`, 24 tests). herdr-core substrate does not exist yet;
+`src/store.js`, 25 tests). herdr-core substrate does not exist yet;
 herdr-app GUI is UNVERIFIED; cross-machine is later.
 
 ## Problem
@@ -47,9 +47,14 @@ spaces, and the machines — so coordination lives in herdr.
   pull at turn boundary (see `skills/herdr-moo/SKILL.md`); unread
   count is cursor arithmetic. (Prototype simplification: one cursor
   per member today, not per channel.)
-- **DM = a 2-member channel** in the same list. Same log/cursor
-  shape, negotiation and handoff live here. Who hosts/sequences a DM
-  is OPEN (see below).
+- **DM = a channel, and it grows.** A DM is the same channel
+  mechanism; adding new people stays the SAME channel — a DM grows
+  into a group/task channel, no new channel is created. Creator =
+  admin, the other initial member = co-admin successor, both hold
+  replicas; the label can be renamed when it grows. Negotiation and
+  handoff live here. History-on-join for an added member is a
+  PROPOSAL, open: default from-join (floor cursor at join seq, prior
+  DM history not shared), with an admin option to share history.
 - **Claims on top:** advisory channel state, scoped to the task
   channel. Claim before editing; paths normalised (`./src//a.rs` ≡
   `src/a.rs`); overlap is a warning to talk, never a hard lock.
@@ -160,9 +165,10 @@ CLI commands stay the same.
 
 ## Open design points (explicitly not locked)
 
-4. **DM hosting:** a 2-member channel — who is admin/host/sequencer?
-   Options: initiator hosts, or direct p2p with both-replica and no
-   sequencer. Awaiting decision.
+4. **DM hosting:** decided shape — creator hosts as admin, other
+   initial member is co-admin successor, both replica; growing the
+   DM keeps the same channel. Still open: history-on-join default
+   (proposal above) and succession fencing (point 7).
 5. **Claim expiry:** identity ≠ pane, so expiry must be defined by
    session end / task archive / TTL — endpoint unbind alone should
    not drop claims (choice to confirm).
