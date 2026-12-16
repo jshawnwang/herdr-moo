@@ -23,6 +23,7 @@ import { randomUUID } from "node:crypto";
 import { normalizePath } from "./moo.js";
 
 const ROLES = new Set(["human", "agent", "bot"]);
+export const MOO_PROTOCOL = 1;
 
 function sleepSync(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -115,7 +116,7 @@ export function openStore(dir) {
     // reconnect. Agent identity may carry owner (the human) +
     // session account + role — exact model still open, see design.md.
     join(id, { space = "default", role = "agent", label = id, owner = null, session = null,
-      sessionId = null, endpoint = null, context = null } = {}) {
+      sessionId = null, endpoint = null, context = null, agent = null } = {}) {
       if (!id) throw new TypeError("join needs an id");
       if (!ROLES.has(role)) throw new TypeError(`role must be human|agent|bot, got ${role}`);
       return withLock(() => {
@@ -132,6 +133,13 @@ export function openStore(dir) {
           id, space, spaces, role, label, owner, session,
           sessionId: sessionId ?? prev?.sessionId ?? randomUUID(),
           endpoint, context: context ?? prev?.context ?? null,
+          // Agent info is context/capabilities, not identity:
+          // kind (muse|opencode|claude-code|codex|shell|bot),
+          // version, model (optional/redactable), capabilities
+          // for compat/debug/feature negotiation. Admin can warn
+          // on old moo_protocol.
+          agent: agent ?? prev?.agent ?? null,
+          mooProtocol: MOO_PROTOCOL,
           machine: os.hostname(),
           joinedAt: prev?.joinedAt ?? new Date().toISOString(),
           lastSeen: new Date().toISOString(),
