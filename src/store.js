@@ -68,7 +68,7 @@ export function openStore(dir) {
     try {
       return JSON.parse(fs.readFileSync(statePath, "utf8"));
     } catch {
-      return { members: {}, claims: [], cursors: {}, channels: {} };
+      return { members: {}, claims: [], cursors: {}, channels: {}, channelCursors: {} };
     }
   }
 
@@ -224,6 +224,45 @@ export function openStore(dir) {
       ].filter((l) => l !== null).join("\n");
     },
 
+    // Grow a channel (incl. a DM) by adding a member — same channel,
+    // no new one. History-on-join PROPOSAL (open): default from-join
+    // (floor cursor at current seq, prior history not shared);
+    // shareHistory=true lets the added member replay from the start.
+    addMember(byId, space, memberId, { shareHistory = false } = {}) {
+      return withLock(() => {
+        const state = readState();
+        const ch = state.channels?.[space];
+        if (!ch) throw new Error(`unknown channel: #${space}`);
+        if (ch.admin !== byId && ch.coAdmin !== byId) {
+          throw new Error(`only admin/co-admin can add members to #${space}`);
+        }
+        const m = member(state, memberId);
+        m.spaces = [...new Set([...(m.spaces ?? [m.space]), space])];
+        state.channelCursors ??= {};
+        state.channelCursors[memberId] ??= {};
+        if (!shareHistory && state.channelCursors[memberId][space] === undefined) {
+          const log = readLog();
+          state.channelCursors[memberId][space] = log.length ? log[log.length - 1].seq : 0;
+        }
+        writeState(state);
+        return { channel: { ...ch }, member: memberId, shareHistory };
+      });
+    },
+
+    renameChannel(byId, space, label) {
+      return withLock(() => {
+        const state = readState();
+        const ch = state.channels?.[space];
+        if (!ch) throw new Error(`unknown channel: #${space}`);
+        if (ch.admin !== byId && ch.coAdmin !== byId) {
+          throw new Error(`only admin/co-admin can rename #${space}`);
+        }
+        ch.label = label;
+        writeState(state);
+        return { ...ch };
+      });
+    },
+
     members(space = null) {
       const state = readState();
       return Object.values(state.members)
@@ -258,6 +297,20 @@ export function openStore(dir) {
         const state = readState();
         const from = member(state, id);
         if (!state.members[to]) return { delivered: false, reason: "unknown-member" };
+        state.channels ??= {};
+        const chId = dmChannel(id, to);
+        if (!state.channels[chId]) {
+          // DM = same channel mechanism. Creator is admin, the other
+          // initial member is co-admin successor; both hold replicas.
+          // Adding people later grows THIS channel, no new channel.
+          state.channels[chId] = { space: chId, admin: id, coAdmin: to,
+            label: `dm:${id}+${to}`, status: "open", forge: null,
+            createdAt: new Date().toISOString() };
+          for (const mid of [id, to]) {
+            const mm = state.members[mid];
+            mm.spaces = [...new Set([...(mm.spaces ?? [mm.space]), chId])];
+          }
+        }
         const msg = append(state, {
           kind: "dm", channel: dmChannel(id, to), to,
           from: id, role: from.role, text: requireText(text),
@@ -279,8 +332,9 @@ export function openStore(dir) {
       const me = member(state, id);
       const cursor = state.cursors[id] ?? 0;
       const mine = new Set(me.spaces ?? [me.space]);
+      const floors = state.channelCursors?.[id] ?? {};
       const messages = readLog().filter((m) =>
-        m.seq > cursor && m.from !== id &&
+        m.seq > cursor && m.seq > (floors[m.channel] ?? 0) && m.from !== id &&
         (mine.has(m.channel) || m.to === id));
       return { cursor, unread: messages.length, messages };
     },
