@@ -17,7 +17,7 @@ for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a === "--json") opts.json = true;
   else if (a === "--ack") opts.ack = true;
-  else if (a === "--share-history") opts["share-history"] = true;
+  else if (a === "--from-join") opts["from-join"] = true;
   else if (a.startsWith("--")) opts[a.slice(2)] = argv[++i];
   else positional.push(a);
 }
@@ -36,9 +36,9 @@ const HELP = `moo — pane/agent/human channel (prototype local store)
   moo create [--label L]       create channel; you are the admin host
   moo channel                  show channel admin + label
   moo status <open|working|review|done|archived>  (admin only)
-  moo add <member> [--share-history]  grow this channel (DM grows, same channel)
+  moo add <member> [--from-join]  grow channel; added member sees ALL history by default
   moo rename <label...>        rename channel label (admin/co-admin)
-  moo export                   summary for forge issue/PR (review before posting)
+  moo export                   publish-ready summary; admin posts to forge for a public link (explicit, scrub first)
   moo leave | moo members
   moo say <text...>            one-to-many to the space channel
   moo read [--since SEQ]       channel log (replay)
@@ -101,8 +101,8 @@ try {
       break;
     }
     case "add": {
-      const r = store.addMember(needId(), space, rest[0], { shareHistory: Boolean(opts["share-history"]) });
-      out(r, `added ${r.member} to #${space} (history: ${r.shareHistory ? "shared" : "from-join"})`);
+      const r = store.addMember(needId(), space, rest[0], { shareHistory: !opts["from-join"] });
+      out(r, `added ${r.member} to #${space} (history: ${r.shareHistory ? "all" : "from-join"})`);
       break;
     }
     case "rename": {
