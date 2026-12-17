@@ -153,7 +153,18 @@ export function openStore(dir) {
         if (!state.channels[space]) {
           state.channels[space] = { space, admin: id, label: space, status: "open", createdAt: m.joinedAt };
         }
-        if (state.cursors[id] === undefined) state.cursors[id] = 0;
+        // Per-channel read cursors. Legacy global cursor migrates
+        // to channels already joined BEFORE this join, so a channel
+        // joined later still surfaces ALL history as unread.
+        state.channelCursors ??= {};
+        state.channelCursors[id] ??= {};
+        const legacy = state.cursors?.[id];
+        if (legacy) {
+          for (const sp of prev?.spaces ?? []) {
+            state.channelCursors[id][sp] ??= legacy;
+          }
+          delete state.cursors[id];
+        }
         writeState(state);
         return { ...m };
       });
@@ -325,29 +336,38 @@ export function openStore(dir) {
       return readLog().filter((m) => m.channel === channel && m.seq > since).slice(-limit);
     },
 
-    // Unread for me: my space channel + DMs to me, after my cursor.
-    // This is the replay path — offline members miss nothing.
+    // Unread for me: my channels + DMs to me, after each channel's
+    // own cursor. Replay path — offline members miss nothing, and
+    // acking one channel never hides another channel's history.
     inbox(id) {
       const state = readState();
       const me = member(state, id);
-      const cursor = state.cursors[id] ?? 0;
       const mine = new Set(me.spaces ?? [me.space]);
-      const floors = state.channelCursors?.[id] ?? {};
+      const cursors = state.channelCursors?.[id] ?? {};
       const messages = readLog().filter((m) =>
-        m.seq > cursor && m.seq > (floors[m.channel] ?? 0) && m.from !== id &&
+        m.seq > (cursors[m.channel] ?? 0) && m.from !== id &&
         (mine.has(m.channel) || m.to === id));
-      return { cursor, unread: messages.length, messages };
+      return { cursors, cursor: Math.max(0, ...Object.values(cursors)), unread: messages.length, messages };
     },
 
+    // Ack advances only the channels/DMs actually shown in inbox
+    // (optionally capped at seq), each to its max shown seq.
     ack(id, seq = null) {
       return withLock(() => {
         const state = readState();
-        member(state, id);
-        const log = readLog();
-        const target = seq ?? (log.length ? log[log.length - 1].seq : 0);
-        state.cursors[id] = Math.max(state.cursors[id] ?? 0, target);
+        const me = member(state, id);
+        const mine = new Set(me.spaces ?? [me.space]);
+        state.channelCursors ??= {};
+        state.channelCursors[id] ??= {};
+        const cursors = state.channelCursors[id];
+        for (const m of readLog()) {
+          if (m.from === id) continue;
+          if (!mine.has(m.channel) && m.to !== id) continue;
+          if (seq !== null && m.seq > seq) continue;
+          if (m.seq > (cursors[m.channel] ?? 0)) cursors[m.channel] = m.seq;
+        }
         writeState(state);
-        return { cursor: state.cursors[id] };
+        return { cursors, cursor: Math.max(0, ...Object.values(cursors)) };
       });
     },
 
