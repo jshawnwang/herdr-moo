@@ -5,7 +5,7 @@ human/agent communication. UI is a notification surface later, just
 another client of the same log.
 
 Status: working prototype CLI + local store (`bin/moo.mjs`,
-`src/store.js`, 25 tests). herdr-core substrate does not exist yet;
+`src/store.js`, 26 tests). herdr-core substrate does not exist yet;
 herdr-app GUI is UNVERIFIED; cross-machine is later.
 
 ## Problem
