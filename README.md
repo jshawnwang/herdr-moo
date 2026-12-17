@@ -42,7 +42,7 @@ GitHub Releases, or clone:
 ```sh
 git clone https://github.com/jshawnwang/herdr-moo
 cd herdr-moo
-node --test   # 26 tests
+node --test   # 27 tests
 
 export MOO_SPACE=my-project
 node bin/moo.mjs --as shawn   join --role human
@@ -68,7 +68,7 @@ Agent etiquette snippet: [skills/herdr-moo/SKILL.md](skills/herdr-moo/SKILL.md).
   members with roles, append-only channel log with seq numbers,
   per-member read cursors + replay, DM as 2-member channel, advisory
   claims with overlap. Separate shell processes share one store
-  (lock-serialised appends). `node --test` — 26 tests, including a
+  (lock-serialised appends). `node --test` — 27 tests, including a
   CLI end-to-end with two agent processes + a human.
 - ⚠️ **Prototype store, honestly labelled:** state is a local
   directory (`.moo/`: `log.jsonl` + `state.json`), not herdr-core
