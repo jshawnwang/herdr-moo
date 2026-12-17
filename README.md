@@ -76,9 +76,10 @@ Agent etiquette snippet: [skills/herdr-moo/SKILL.md](skills/herdr-moo/SKILL.md).
   stay. Single machine only for now.
 - ✅ **Pure-JS core model** (`src/moo.js`): the in-process version of
   the same semantics.
-- 🚧 **Mod skeleton** (`mods/herdr-moo/`): placeholder only,
-  UNVERIFIED in herdr-rtui and herdr-app. UI/attention surface is
-  parked behind channel function.
+- ✅ **QuickJS mod** (`mods/herdr-moo/`): real mod for herdr-rtui —
+  join, inbox/unread badge, say, claim/release, members/claims.
+  Verified on downloaded rtui dev `0.2.11-pr451-12170730` + real hc;
+  herdr-app GUI UNVERIFIED. See `mods/herdr-moo/README.md`.
 - ⏳ **herdr-core substrate**: not yet — hc is pane↔pane transport
   only; channel semantics/log live in the admin's QuickJS mod
   (`herdr.claim`/`say`/`dm`/…). See `docs/design.md`.

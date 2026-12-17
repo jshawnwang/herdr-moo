@@ -70,9 +70,10 @@ Agent 禮儀 snippet：[skills/herdr-moo/SKILL.md](skills/herdr-moo/SKILL.md)。
   `log.jsonl` + `state.json`），還不是 herdr-core。之後 admin 的 mod 取代
   store；channel 語意與 CLI 不變。目前僅單機。
 - ✅ **純 JS core model**（`src/moo.js`）：同語意的 in-process 版本。
-- 🚧 **Mod skeleton**（`mods/herdr-moo/`）：僅 placeholder，
-  在 herdr-rtui 與 herdr-app 都 UNVERIFIED。UI/attention surface
-  排在 channel function 之後。
+- ✅ **QuickJS mod**（`mods/herdr-moo/`）：herdr-rtui 真 mod —
+  join、inbox/unread badge、say、claim/release、members/claims。
+  已在下載的 rtui dev `0.2.11-pr451-12170730` + 真 hc 驗證；
+  herdr-app GUI UNVERIFIED。見 `mods/herdr-moo/README.md`。
 - ⏳ **herdr-core substrate**：尚未 — hc 只是 pane↔pane transport；
   channel 語意/log 在 admin 的 QuickJS mod
   （`herdr.claim`/`say`/`dm`/…）。見 `docs/design.md`。
