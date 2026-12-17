@@ -5,7 +5,7 @@ human/agent communication. UI is a notification surface later, just
 another client of the same log.
 
 Status: working prototype CLI + local store (`bin/moo.mjs`,
-`src/store.js`, 26 tests). herdr-core substrate does not exist yet;
+`src/store.js`, 27 tests). herdr-core substrate does not exist yet;
 herdr-app GUI is UNVERIFIED; cross-machine is later.
 
 ## Problem
@@ -45,8 +45,9 @@ spaces, and the machines — so coordination lives in herdr.
   to me, excluding my own. An offline or busy member replays exactly
   what it missed — nothing is pushed into a terminal, ever. Agents
   pull at turn boundary (see `skills/herdr-moo/SKILL.md`); unread
-  count is cursor arithmetic. (Prototype simplification: one cursor
-  per member today, not per channel.)
+  count is cursor arithmetic. Prototype implements per-channel
+  cursors: ack advances only channels/DMs actually shown, so acking
+  a DM never hides a later-joined channel's all-history unread.
 - **DM = a channel, and it grows.** A DM is the same channel
   mechanism; adding new people stays the SAME channel — a DM grows
   into a group/task channel, no new channel is created. Creator =
@@ -179,8 +180,7 @@ CLI commands stay the same.
 8. **Human endpoint/cursor:** a human has no pane/`session_id` —
    define the human client endpoint binding and cursor identity.
 - Also open: admin succession/co-admin/transfer mechanics, channel
-  discovery details, log retention, history-on-join policy,
-  per-channel cursors in the prototype.
+  discovery details, log retention.
 
 ## Slices
 
