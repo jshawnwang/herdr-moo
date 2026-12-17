@@ -69,7 +69,7 @@ try {
   const store = openStore(storeDir);
   switch (cmd) {
     case "join": {
-      const m = store.join(needId(), { space, role: opts.role || "agent", label: opts.label || id, owner: opts.owner || null, session: opts.session || null,
+      const m = store.join(needId(), { space, role: opts.role || process.env.MOO_ROLE || "agent", label: opts.label || id, owner: opts.owner || null, session: opts.session || null,
     sessionId: opts["session-id"] || process.env.MOO_SESSION_ID || null,
     endpoint: opts.endpoint || null,
     context: (opts.cwd || opts.worktree || opts.repo || opts.branch)
